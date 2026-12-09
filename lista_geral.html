@@ -64,7 +64,7 @@
                     <label class="form-label small fw-bold text-muted">PESQUISAR</label>
                     <div class="input-group">
                         <span class="input-group-text bg-white border-end-0"><i class="fas fa-search text-muted"></i></span>
-                        <input type="text" id="filtro_geral" class="form-control border-start-0" placeholder="Nome ou ID do aluno..." onkeyup="aplicarFiltros()">
+                        <input type="text" id="filtro_geral" class="form-control border-start-0" placeholder="Nome, ID, pai, mãe ou outro parente..." onkeyup="aplicarFiltrosDebounce()">
                     </div>
                 </div>
 
@@ -155,6 +155,15 @@
         };
 
         const FOTO_PADRAO = 'https://cdn-icons-png.flaticon.com/512/149/149071.png';
+
+        // Colunas da tabela "alunos" com nomes de familiares (usadas na busca e na exibição)
+        const CAMPOS_FAMILIA_ALUNO = ['nome_pai', 'nome_mae', 'nome_outro'];
+
+        let timerBusca;
+        function aplicarFiltrosDebounce() {
+            clearTimeout(timerBusca);
+            timerBusca = setTimeout(aplicarFiltros, 400);
+        }
         
         let paginaAtual = 0;
         const itensPorPagina = 10;
@@ -173,15 +182,22 @@
 
                 let query = supabaseClient
                     .from('alunos')
-                    .select('id, foto, nome, projetos, genero, ativo', { count: 'exact' });
+                    .select('id, foto, nome, projetos, genero, ativo, ' + CAMPOS_FAMILIA_ALUNO.join(', '), { count: 'exact' });
 
-                // LÓGICA DE BUSCA: Por ID (se for número) ou Nome
+                // LÓGICA DE BUSCA: nome do aluno, ID, pai, mãe e outro parente
                 if (buscaTermo) {
-                    const ehNumero = /^\d+$/.test(buscaTermo);
-                    if (ehNumero) {
-                        query = query.eq('id', buscaTermo);
-                    } else {
-                        query = query.ilike('nome', `%${buscaTermo}%`);
+                    // remove caracteres que quebram a sintaxe do filtro .or()
+                    const termo = buscaTermo.replace(/[,()*%]/g, ' ').trim();
+
+                    if (termo) {
+                        const condicoes = [`nome.ilike.%${termo}%`];
+                        CAMPOS_FAMILIA_ALUNO.forEach(c => condicoes.push(`${c}.ilike.%${termo}%`));
+
+                        if (/^\d+$/.test(termo)) {
+                            condicoes.push(`id.eq.${termo}`);
+                        }
+
+                        query = query.or(condicoes.join(','));
                     }
                 }
 
@@ -242,6 +258,12 @@
                         ? `<span class="badge bg-success-subtle text-success border border-success-subtle ms-1" style="font-size:0.7rem;">Ativo</span>`
                         : `<span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle ms-1" style="font-size:0.7rem;">Inativo</span>`;
 
+                    const familiares = [
+                        aluno.nome_pai ? 'Pai: ' + aluno.nome_pai : '',
+                        aluno.nome_mae ? 'Mãe: ' + aluno.nome_mae : '',
+                        aluno.nome_outro ? 'Outro: ' + aluno.nome_outro : ''
+                    ].filter(Boolean).join(' · ');
+
                     htmlFinal += `
                         <tr>
                             <td><span class="badge-id">#${aluno.id}</span></td>
@@ -250,7 +272,10 @@
                                      class="img-aluno shadow-sm" 
                                      onerror="this.onerror=null;this.src='${FOTO_PADRAO}';">
                             </td>
-                            <td class="fw-bold text-dark">${aluno.nome || 'Sem Nome'} ${badgeAtivo}</td>
+                            <td class="fw-bold text-dark">
+                                ${aluno.nome || 'Sem Nome'} ${badgeAtivo}
+                                <div class="text-muted fw-normal" style="font-size:0.75rem;">${familiares}</div>
+                            </td>
                             <td><span class="projeto-tag">${nomeProjeto}</span></td>
                             <td class="text-center">
                                 <a href="editar_aluno.html?id=${aluno.id}" class="btn btn-outline-primary btn-sm border-0" title="Editar Aluno">
