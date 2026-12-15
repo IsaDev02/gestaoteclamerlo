@@ -237,10 +237,6 @@
             <a class="nav-link" href="enviar_mensagens.html"><i class="fab fa-whatsapp me-2"></i> Transmissão</a>
             <a class="nav-link" href="relatorios.html"><i class="fas fa-file-alt me-2"></i> Relatórios</a>
             <a class="nav-link" href="ia.html"><i class="fas fa-robot me-2"></i> Assistente IA</a>
-            
-            <div class="mt-5 px-4">
-                <button class="btn btn-sm btn-outline-light w-100 opacity-50" onclick="logout()">Sair do Sistema</button>
-            </div>
         </nav>
     </aside>
 
@@ -370,116 +366,107 @@
         async function fetchDashboardData() {
             document.getElementById('loader').classList.remove('d-none');
 
-            // Busca o último ID cadastrado (query leve, apenas 1 registro)
-            const { data: ultimoAluno } = await supabaseClient
-                .from('alunos')
-                .select('id')
-                .order('id', { ascending: false })
-                .limit(1)
-                .single();
-
-            document.getElementById('ultimoId').innerText = ultimoAluno ? ultimoAluno.id : '—';
-            
-            let todosAlunos = [];
-            let inicio = 0;
-            const tamanhoPagina = 1000;
-            let buscaConcluida = false;
-
-            // Loop para carregar todos os dados do Supabase
-            while (!buscaConcluida) {
-                const { data, error } = await supabaseClient
+            try {
+                // Busca o último ID cadastrado (query leve, apenas 1 registro)
+                const { data: ultimoAluno } = await supabaseClient
                     .from('alunos')
-                    .select('*')
-                    .range(inicio, inicio + tamanhoPagina - 1);
+                    .select('id')
+                    .order('id', { ascending: false })
+                    .limit(1)
+                    .single();
 
-                if (error) {
-                    console.error("Erro ao buscar dados:", error);
-                    break;
+                document.getElementById('ultimoId').innerText = ultimoAluno ? ultimoAluno.id : '—';
+                
+                let todosAlunos = [];
+                let inicio = 0;
+                const tamanhoPagina = 1000;
+                let buscaConcluida = false;
+
+                // Loop para carregar todos os dados do Supabase
+                while (!buscaConcluida) {
+                    const { data, error } = await supabaseClient
+                        .from('alunos')
+                        .select('*')
+                        .range(inicio, inicio + tamanhoPagina - 1);
+
+                    if (error) {
+                        console.error("Erro ao buscar dados:", error);
+                        break;
+                    }
+
+                    if (data && data.length > 0) {
+                        todosAlunos = [...todosAlunos, ...data];
+                        inicio += tamanhoPagina;
+                    } else {
+                        buscaConcluida = true;
+                    }
                 }
 
-                if (data && data.length > 0) {
-                    todosAlunos = [...todosAlunos, ...data];
-                    inicio += tamanhoPagina;
-                } else {
-                    buscaConcluida = true;
-                }
-            }
-
-            // Filtrar apenas alunos ATIVOS
-            const listaAtivos = todosAlunos.filter(a => {
-                const s = String(a.ativo || "").trim().toLowerCase();
-                return ['sim', 'true', 'ativo', '1', 's'].includes(s);
-            });
-
-            // Atualizar os cards numéricos
-            document.getElementById('totalAtivos').innerText = listaAtivos.length;
-            
-            const masc = listaAtivos.filter(a => String(a.genero || "").trim().toUpperCase().startsWith('M')).length;
-            document.getElementById('totalMasculino').innerText = masc;
-            
-            const fem = listaAtivos.filter(a => String(a.genero || "").trim().toUpperCase().startsWith('F')).length;
-            document.getElementById('totalFeminino').innerText = fem;
-
-            // Agrupa alunos por projeto (aluno sem projeto vai para "Sem Projeto")
-            alunosPorProjeto = {};
-            listaAtivos.forEach(a => {
-                let ids = [];
-                if (Array.isArray(a.projetos)) {
-                    ids = a.projetos.map(p => String(p).trim()).filter(Boolean);
-                } else if (a.projetos) {
-                    ids = String(a.projetos).split(/[,;]/).map(s => s.trim()).filter(Boolean);
-                }
-                if (ids.length === 0) ids = ['Sem Projeto'];
-
-                ids.forEach(id => {
-                    const nomeFinal = nomesDosProjetos[id] || id;
-                    if (!alunosPorProjeto[nomeFinal]) alunosPorProjeto[nomeFinal] = [];
-                    alunosPorProjeto[nomeFinal].push({ id: a.id, nome: a.nome });
+                // Filtrar apenas alunos ATIVOS
+                const listaAtivos = todosAlunos.filter(a => {
+                    const s = String(a.ativo || "").trim().toLowerCase();
+                    return ['sim', 'true', 'ativo', '1', 's'].includes(s);
                 });
-            });
 
-            // Renderizar a Tabela
-            nomesOrdenados = Object.keys(alunosPorProjeto).sort();
-            const container = document.getElementById('listaProjetosDashboard');
-            container.innerHTML = nomesOrdenados.map((nome, i) => `
-                <tr class="linha-projeto ${nome === 'Sem Projeto' ? 'linha-sem-projeto' : ''}" onclick="abrirAlunosProjeto(${i})">
-                    <td>
-                        <div class="d-flex align-items-center">
-                            <div class="project-dot"></div>
-                            <span class="fw-medium">${escapeHtml(nome)}</span>
-                        </div>
-                    </td>
-                    <td class="text-end">
-                        <span class="fw-bold text-dark">${alunosPorProjeto[nome].length}</span>
-                        <small class="text-muted ms-1">alunos</small>
-                        <i class="fas fa-chevron-right text-muted small ms-3"></i>
-                    </td>
-                </tr>`).join('');
+                // Atualizar os cards numéricos
+                document.getElementById('totalAtivos').innerText = listaAtivos.length;
+                
+                const masc = listaAtivos.filter(a => String(a.genero || "").trim().toUpperCase().startsWith('M')).length;
+                document.getElementById('totalMasculino').innerText = masc;
+                
+                const fem = listaAtivos.filter(a => String(a.genero || "").trim().toUpperCase().startsWith('F')).length;
+                document.getElementById('totalFeminino').innerText = fem;
 
-            // ===== RENDERIZAR CALENDÁRIO COM ANIVERSÁRIOS =====
-            const calendarioHTML = renderizarCalendario(todosAlunos);
-            const legendaHTML = obterLegendaCalendario();
-            document.getElementById('calendario-container').innerHTML = calendarioHTML + legendaHTML;
+                // Agrupa alunos por projeto (aluno sem projeto vai para "Sem Projeto")
+                alunosPorProjeto = {};
+                listaAtivos.forEach(a => {
+                    let ids = [];
+                    if (Array.isArray(a.projetos)) {
+                        ids = a.projetos.map(p => String(p).trim()).filter(Boolean);
+                    } else if (a.projetos) {
+                        ids = String(a.projetos).split(/[,;]/).map(s => s.trim()).filter(Boolean);
+                    }
+                    if (ids.length === 0) ids = ['Sem Projeto'];
 
-            document.getElementById('loader').classList.add('d-none');
-        }
+                    ids.forEach(id => {
+                        const nomeFinal = nomesDosProjetos[id] || id;
+                        if (!alunosPorProjeto[nomeFinal]) alunosPorProjeto[nomeFinal] = [];
+                        alunosPorProjeto[nomeFinal].push({ id: a.id, nome: a.nome });
+                    });
+                });
 
-        async function logout() {
-            await supabaseClient.auth.signOut();
-            window.location.href = 'index.html';
-        }
+                // Renderizar a Tabela
+                nomesOrdenados = Object.keys(alunosPorProjeto).sort();
+                const container = document.getElementById('listaProjetosDashboard');
+                container.innerHTML = nomesOrdenados.map((nome, i) => `
+                    <tr class="linha-projeto ${nome === 'Sem Projeto' ? 'linha-sem-projeto' : ''}" onclick="abrirAlunosProjeto(${i})">
+                        <td>
+                            <div class="d-flex align-items-center">
+                                <div class="project-dot"></div>
+                                <span class="fw-medium">${escapeHtml(nome)}</span>
+                            </div>
+                        </td>
+                        <td class="text-end">
+                            <span class="fw-bold text-dark">${alunosPorProjeto[nome].length}</span>
+                            <small class="text-muted ms-1">alunos</small>
+                            <i class="fas fa-chevron-right text-muted small ms-3"></i>
+                        </td>
+                    </tr>`).join('');
 
-        // Verifica sessão ao carregar
-        async function init() {
-            const { data: { session } } = await supabaseClient.auth.getSession();
-            if (!session) {
-                window.location.href = 'index.html';
-            } else {
-                fetchDashboardData();
+                // ===== RENDERIZAR CALENDÁRIO COM ANIVERSÁRIOS =====
+                const calendarioHTML = renderizarCalendario(todosAlunos);
+                const legendaHTML = obterLegendaCalendario();
+                document.getElementById('calendario-container').innerHTML = calendarioHTML + legendaHTML;
+
+            } catch (err) {
+                console.error("Erro no dashboard:", err);
+            } finally {
+                document.getElementById('loader').classList.add('d-none');
             }
         }
 
-        init();
+        // Carrega os dados direto, sem verificação de sessão
+        fetchDashboardData();
     </script>
 </body>
 
